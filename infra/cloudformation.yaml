@@ -1,0 +1,511 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: Campus Lost and Found, ALB + ASG (EC2) + RDS PostgreSQL + S3 (AWS Academy Learner Lab)
+
+Parameters:
+  RepoUrl:
+    Type: String
+    Description: HTTPS git URL of the application repository
+  RepoBranch:
+    Type: String
+    Default: main
+  LabInstanceProfileName:
+    Type: String
+    Default: LabInstanceProfile
+  InstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.micro, t3.small]
+  AmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+  DbInstanceClass:
+    Type: String
+    Default: db.t3.micro
+    AllowedValues: [db.t3.micro, db.t4g.micro]
+  DbEngineVersion:
+    Type: String
+    Default: '16'
+  DbMultiAZ:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+  AsgMinSize:
+    Type: Number
+    Default: 2
+  AsgDesiredCapacity:
+    Type: Number
+    Default: 2
+  AsgMaxSize:
+    Type: Number
+    Default: 4
+  ExtraCorsOrigin:
+    Type: String
+    Default: ''
+    Description: Optional extra origin allowed by the photo bucket CORS
+
+Conditions:
+  HasExtraOrigin: !Not [!Equals [!Ref ExtraCorsOrigin, '']]
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.0.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - {Key: Name, Value: lostfound-vpc}
+
+  Igw:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - {Key: Name, Value: lostfound-igw}
+
+  IgwAttach:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref Igw
+
+  PublicSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.1.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      MapPublicIpOnLaunch: true
+      Tags:
+        - {Key: Name, Value: lostfound-public-a}
+
+  PublicSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.2.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      MapPublicIpOnLaunch: true
+      Tags:
+        - {Key: Name, Value: lostfound-public-b}
+
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.11.0/24
+      AvailabilityZone: !Select [0, !GetAZs '']
+      Tags:
+        - {Key: Name, Value: lostfound-private-a}
+
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref Vpc
+      CidrBlock: 10.0.12.0/24
+      AvailabilityZone: !Select [1, !GetAZs '']
+      Tags:
+        - {Key: Name, Value: lostfound-private-b}
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Name, Value: lostfound-public-rt}
+
+  PublicRoute:
+    Type: AWS::EC2::Route
+    DependsOn: IgwAttach
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref Igw
+
+  PublicSubnetARouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetA
+      RouteTableId: !Ref PublicRouteTable
+
+  PublicSubnetBRouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnetB
+      RouteTableId: !Ref PublicRouteTable
+
+  PrivateRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+      Tags:
+        - {Key: Name, Value: lostfound-private-rt}
+
+  PrivateSubnetARouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetA
+      RouteTableId: !Ref PrivateRouteTable
+
+  PrivateSubnetBRouteAssoc:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PrivateSubnetB
+      RouteTableId: !Ref PrivateRouteTable
+
+  AlbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SG-ALB, HTTP from internet
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 80, ToPort: 80, CidrIp: 0.0.0.0/0}
+      Tags:
+        - {Key: Name, Value: lostfound-sg-alb}
+
+  AppSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SG-App, port 3000 only from SG-ALB, no SSH
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 3000, ToPort: 3000, SourceSecurityGroupId: !Ref AlbSecurityGroup}
+      Tags:
+        - {Key: Name, Value: lostfound-sg-app}
+
+  DbSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: SG-DB, PostgreSQL only from SG-App
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - {IpProtocol: tcp, FromPort: 5432, ToPort: 5432, SourceSecurityGroupId: !Ref AppSecurityGroup}
+      Tags:
+        - {Key: Name, Value: lostfound-sg-db}
+
+  DbSecret:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Description: RDS master credentials for Lost and Found
+      GenerateSecretString:
+        SecretStringTemplate: '{"username":"lfadmin"}'
+        GenerateStringKey: password
+        PasswordLength: 32
+        ExcludePunctuation: true
+
+  DbSubnetGroup:
+    Type: AWS::RDS::DBSubnetGroup
+    Properties:
+      DBSubnetGroupDescription: Private subnets for RDS
+      SubnetIds: [!Ref PrivateSubnetA, !Ref PrivateSubnetB]
+
+  Database:
+    Type: AWS::RDS::DBInstance
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      Engine: postgres
+      EngineVersion: !Ref DbEngineVersion
+      DBInstanceClass: !Ref DbInstanceClass
+      AllocatedStorage: '20'
+      StorageType: gp3
+      StorageEncrypted: true
+      DBName: lostfound
+      MasterUsername: !Sub '{{resolve:secretsmanager:${DbSecret}:SecretString:username}}'
+      MasterUserPassword: !Sub '{{resolve:secretsmanager:${DbSecret}:SecretString:password}}'
+      MultiAZ: !Ref DbMultiAZ
+      PubliclyAccessible: false
+      DBSubnetGroupName: !Ref DbSubnetGroup
+      VPCSecurityGroups: [!Ref DbSecurityGroup]
+      BackupRetentionPeriod: 1
+      DeletionProtection: false
+      Tags:
+        - {Key: Name, Value: lostfound-db}
+
+  PhotoBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      CorsConfiguration:
+        CorsRules:
+          - AllowedMethods: [POST, GET]
+            AllowedHeaders: ['*']
+            MaxAge: 3000
+            AllowedOrigins:
+              - !Sub 'http://${LoadBalancer.DNSName}'
+              - !If [HasExtraOrigin, !Ref ExtraCorsOrigin, !Ref 'AWS::NoValue']
+
+  PhotoBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref PhotoBucket
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: 's3:*'
+            Resource:
+              - !GetAtt PhotoBucket.Arn
+              - !Sub '${PhotoBucket.Arn}/*'
+            Condition:
+              Bool:
+                'aws:SecureTransport': 'false'
+
+  AppLogGroup:
+    Type: AWS::Logs::LogGroup
+    DeletionPolicy: Delete
+    UpdateReplacePolicy: Delete
+    Properties:
+      LogGroupName: /lostfound/app
+      RetentionInDays: 7
+
+  LoadBalancer:
+    Type: AWS::ElasticLoadBalancingV2::LoadBalancer
+    Properties:
+      Type: application
+      Scheme: internet-facing
+      Subnets: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      SecurityGroups: [!Ref AlbSecurityGroup]
+    DependsOn: IgwAttach
+
+  TargetGroup:
+    Type: AWS::ElasticLoadBalancingV2::TargetGroup
+    Properties:
+      VpcId: !Ref Vpc
+      Protocol: HTTP
+      Port: 3000
+      TargetType: instance
+      HealthCheckPath: /api/health
+      HealthCheckProtocol: HTTP
+      HealthCheckIntervalSeconds: 15
+      HealthCheckTimeoutSeconds: 5
+      HealthyThresholdCount: 2
+      UnhealthyThresholdCount: 2
+      Matcher:
+        HttpCode: '200'
+      TargetGroupAttributes:
+        - {Key: deregistration_delay.timeout_seconds, Value: '30'}
+
+  Listener:
+    Type: AWS::ElasticLoadBalancingV2::Listener
+    Properties:
+      LoadBalancerArn: !Ref LoadBalancer
+      Port: 80
+      Protocol: HTTP
+      DefaultActions:
+        - Type: forward
+          TargetGroupArn: !Ref TargetGroup
+
+  LaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: !Sub '${AWS::StackName}-lt'
+      LaunchTemplateData:
+        ImageId: !Ref AmiId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile:
+          Name: !Ref LabInstanceProfileName
+        SecurityGroupIds: [!Ref AppSecurityGroup]
+        MetadataOptions:
+          HttpTokens: required
+          HttpEndpoint: enabled
+          HttpPutResponseHopLimit: 2
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeSize: 20
+              VolumeType: gp3
+              Encrypted: true
+              DeleteOnTermination: true
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - {Key: Name, Value: lostfound-app}
+          - ResourceType: volume
+            Tags:
+              - {Key: Name, Value: lostfound-app}
+        UserData:
+          Fn::Base64: !Sub |
+            #!/bin/bash
+            set -euxo pipefail
+            exec > >(tee -a /var/log/user-data.log) 2>&1
+            export HOME=/root
+
+            dnf install -y nodejs22 git
+            dnf install -y amazon-cloudwatch-agent || true
+            if ! command -v node >/dev/null 2>&1; then
+              NODE_BIN=$(ls /usr/bin/node-22 /usr/bin/node-* 2>/dev/null | head -n1)
+              ln -sf "$NODE_BIN" /usr/local/bin/node
+            fi
+            NPM_BIN=$(command -v npm || true)
+            if [ -z "$NPM_BIN" ]; then
+              dnf install -y nodejs22-npm
+            fi
+            NODE_PATH_BIN=$(command -v node)
+
+            if ! swapon --show | grep -q /swapfile; then
+              dd if=/dev/zero of=/swapfile bs=1M count=1024
+              chmod 600 /swapfile
+              mkswap /swapfile
+              swapon /swapfile
+              echo '/swapfile none swap sw 0 0' >> /etc/fstab
+            fi
+
+            id lostfound >/dev/null 2>&1 || useradd --system --home-dir /opt/lostfound --shell /sbin/nologin lostfound
+            mkdir -p /opt/lostfound /var/log/lostfound
+            git clone --depth 1 -b ${RepoBranch} ${RepoUrl} /opt/lostfound/app
+
+            cd /opt/lostfound/app/frontend
+            npm ci
+            npm run build
+            cd /opt/lostfound/app/backend
+            npm ci --omit=dev
+
+            curl -fsSL -o /opt/lostfound/rds-ca.pem https://truststore.pki.rds.amazonaws.com/global/global-bundle.pem
+
+            cat > /etc/lostfound.env <<ENVEOF
+            NODE_ENV=production
+            PORT=3000
+            AWS_REGION=${AWS::Region}
+            DB_HOST=${Database.Endpoint.Address}
+            DB_PORT=5432
+            DB_NAME=lostfound
+            DB_SECRET_ARN=${DbSecret}
+            S3_BUCKET=${PhotoBucket}
+            DB_SSL=true
+            DB_SSL_CA=/opt/lostfound/rds-ca.pem
+            STATIC_DIR=/opt/lostfound/app/frontend/out
+            ENVEOF
+            chown root:lostfound /etc/lostfound.env
+            chmod 640 /etc/lostfound.env
+
+            chown -R lostfound:lostfound /opt/lostfound /var/log/lostfound
+
+            cat > /etc/systemd/system/lostfound.service <<UNITEOF
+            [Unit]
+            Description=Campus Lost and Found API
+            After=network-online.target
+            Wants=network-online.target
+
+            [Service]
+            User=lostfound
+            WorkingDirectory=/opt/lostfound/app/backend
+            EnvironmentFile=/etc/lostfound.env
+            ExecStart=$NODE_PATH_BIN src/server.js
+            Restart=always
+            RestartSec=3
+            StandardOutput=append:/var/log/lostfound/app.log
+            StandardError=append:/var/log/lostfound/app.log
+
+            [Install]
+            WantedBy=multi-user.target
+            UNITEOF
+            systemctl daemon-reload
+            systemctl enable --now lostfound.service
+
+            cat > /opt/aws-cwagent.json <<CWEOF
+            {
+              "logs": {
+                "logs_collected": {
+                  "files": {
+                    "collect_list": [
+                      {"file_path": "/var/log/lostfound/app.log", "log_group_name": "${AppLogGroup}", "log_stream_name": "{instance_id}/app"},
+                      {"file_path": "/var/log/user-data.log", "log_group_name": "${AppLogGroup}", "log_stream_name": "{instance_id}/user-data"}
+                    ]
+                  }
+                }
+              }
+            }
+            CWEOF
+            /opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -c file:/opt/aws-cwagent.json -s || true
+
+  AutoScalingGroup:
+    Type: AWS::AutoScaling::AutoScalingGroup
+    DependsOn: [Database, Listener]
+    Properties:
+      AutoScalingGroupName: !Sub '${AWS::StackName}-asg'
+      MinSize: !Ref AsgMinSize
+      DesiredCapacity: !Ref AsgDesiredCapacity
+      MaxSize: !Ref AsgMaxSize
+      VPCZoneIdentifier: [!Ref PublicSubnetA, !Ref PublicSubnetB]
+      HealthCheckType: ELB
+      HealthCheckGracePeriod: 600
+      TargetGroupARNs: [!Ref TargetGroup]
+      LaunchTemplate:
+        LaunchTemplateId: !Ref LaunchTemplate
+        Version: !GetAtt LaunchTemplate.LatestVersionNumber
+      Tags:
+        - {Key: Name, Value: lostfound-app, PropagateAtLaunch: true}
+
+  CpuScalingPolicy:
+    Type: AWS::AutoScaling::ScalingPolicy
+    Properties:
+      AutoScalingGroupName: !Ref AutoScalingGroup
+      PolicyType: TargetTrackingScaling
+      TargetTrackingConfiguration:
+        PredefinedMetricSpecification:
+          PredefinedMetricType: ASGAverageCPUUtilization
+        TargetValue: 60
+
+  UnhealthyHostsAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: At least one unhealthy target behind the ALB
+      Namespace: AWS/ApplicationELB
+      MetricName: UnHealthyHostCount
+      Dimensions:
+        - {Name: TargetGroup, Value: !GetAtt TargetGroup.TargetGroupFullName}
+        - {Name: LoadBalancer, Value: !GetAtt LoadBalancer.LoadBalancerFullName}
+      Statistic: Maximum
+      Period: 60
+      EvaluationPeriods: 2
+      Threshold: 0
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+  Target5xxAlarm:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmDescription: Targets returning HTTP 5xx
+      Namespace: AWS/ApplicationELB
+      MetricName: HTTPCode_Target_5XX_Count
+      Dimensions:
+        - {Name: LoadBalancer, Value: !GetAtt LoadBalancer.LoadBalancerFullName}
+      Statistic: Sum
+      Period: 60
+      EvaluationPeriods: 1
+      Threshold: 5
+      ComparisonOperator: GreaterThanThreshold
+      TreatMissingData: notBreaching
+
+Outputs:
+  AppUrl:
+    Value: !Sub 'http://${LoadBalancer.DNSName}'
+  AlbDnsName:
+    Value: !GetAtt LoadBalancer.DNSName
+  PhotoBucketName:
+    Value: !Ref PhotoBucket
+  DbEndpoint:
+    Value: !GetAtt Database.Endpoint.Address
+  DbSecretArn:
+    Value: !Ref DbSecret
+  AsgName:
+    Value: !Ref AutoScalingGroup
+  LogGroupName:
+    Value: !Ref AppLogGroup
+  TargetGroupArn:
+    Value: !Ref TargetGroup
