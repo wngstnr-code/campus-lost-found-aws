@@ -117,7 +117,7 @@ Output stack: `AppUrl`, `AlbDnsName`, `PhotoBucketName`, `DbEndpoint`, `DbPasswo
 
 ## Pengujian
 
-Semua skrip membutuhkan `curl` dan `jq`, menerima URL aplikasi sebagai argumen pertama, dan menyimpan log ke `docs/evidence/`.
+Semua skrip membutuhkan `curl` dan `jq`, menerima URL aplikasi sebagai argumen pertama, dan menyimpan log ke `docs/evidence/` (salinan yang sudah disamarkan ada di `evidence/logs/`).
 
 ```bash
 URL=http://<AlbDnsName>
@@ -141,6 +141,18 @@ DB_ENDPOINT=<DbEndpoint> PHOTO_BUCKET=<PhotoBucketName> INSTANCE_IP=<ip-publik-e
 | Persistensi | Data dan foto tetap ada setelah semua instance EC2 diganti |
 | Failure dan recovery | ALB mengalihkan trafik ke instance sehat, ASG mengganti instance yang mati tanpa intervensi manual |
 | Keamanan | RDS dan EC2 tidak bisa diakses langsung dari internet, objek S3 menolak akses tanpa signature, edit tanpa token ditolak, input tidak valid ditolak, SQL injection tidak berpengaruh, rate limiting aktif, tidak ada kredensial di repository |
+
+### Bukti pengujian
+
+Screenshot ada di [`evidence/screenshots/`](evidence/screenshots) dan log di [`evidence/logs/`](evidence/logs). Account ID, email, dan token pada bukti sudah disamarkan.
+
+| Pengujian | Hasil | Bukti |
+|---|---|---|
+| API (fungsionalitas) | 21 lolos, 0 gagal | [10-test-api-21-pass.jpg](evidence/screenshots/10-test-api-21-pass.jpg) |
+| Failover | 202 dari 202 request sukses saat satu instance di-terminate | [11-test-failover-202-of-202.jpg](evidence/screenshots/11-test-failover-202-of-202.jpg), [04-asg-activity-history.jpg](evidence/screenshots/04-asg-activity-history.jpg) |
+| Persistensi | Data tetap utuh setelah instance diganti ASG | [12-test-persistence-after-replacement.jpg](evidence/screenshots/12-test-persistence-after-replacement.jpg) |
+| Keamanan | 29 lolos, 0 gagal | [13-test-security-29-pass.jpg](evidence/screenshots/13-test-security-29-pass.jpg), [07-security-config.jpg](evidence/screenshots/07-security-config.jpg) |
+| Aplikasi | Daftar, form laporan, detail dengan foto dari S3 | [14](evidence/screenshots/14-app-home.png), [15](evidence/screenshots/15-app-new-report.png), [16](evidence/screenshots/16-app-detail-photo.png) |
 
 ## Cleanup
 
