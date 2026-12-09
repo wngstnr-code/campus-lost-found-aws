@@ -241,7 +241,7 @@ Resources:
             AllowedHeaders: ['*']
             MaxAge: 3000
             AllowedOrigins:
-              - !Sub 'http://${LoadBalancer.DNSName}'
+              - !Sub 'http://*.${AWS::Region}.elb.amazonaws.com'
               - !If [HasExtraOrigin, !Ref ExtraCorsOrigin, !Ref 'AWS::NoValue']
 
   PhotoBucketPolicy:
