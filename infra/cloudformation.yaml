@@ -38,6 +38,13 @@ Parameters:
   AsgMaxSize:
     Type: Number
     Default: 4
+  DbUsername:
+    Type: String
+    Default: lfadmin
+  DbPasswordParam:
+    Type: String
+    Default: /lostfound/db-password
+    Description: SSM SecureString holding the RDS master password (created by deploy.sh)
   ExtraCorsOrigin:
     Type: String
     Default: ''
@@ -182,16 +189,6 @@ Resources:
       Tags:
         - {Key: Name, Value: lostfound-sg-db}
 
-  DbSecret:
-    Type: AWS::SecretsManager::Secret
-    Properties:
-      Description: RDS master credentials for Lost and Found
-      GenerateSecretString:
-        SecretStringTemplate: '{"username":"lfadmin"}'
-        GenerateStringKey: password
-        PasswordLength: 32
-        ExcludePunctuation: true
-
   DbSubnetGroup:
     Type: AWS::RDS::DBSubnetGroup
     Properties:
@@ -210,8 +207,8 @@ Resources:
       StorageType: gp3
       StorageEncrypted: true
       DBName: lostfound
-      MasterUsername: !Sub '{{resolve:secretsmanager:${DbSecret}:SecretString:username}}'
-      MasterUserPassword: !Sub '{{resolve:secretsmanager:${DbSecret}:SecretString:password}}'
+      MasterUsername: !Ref DbUsername
+      MasterUserPassword: !Sub '{{resolve:ssm-secure:${DbPasswordParam}}}'
       MultiAZ: !Ref DbMultiAZ
       PubliclyAccessible: false
       DBSubnetGroupName: !Ref DbSubnetGroup
@@ -384,7 +381,8 @@ Resources:
             DB_HOST=${Database.Endpoint.Address}
             DB_PORT=5432
             DB_NAME=lostfound
-            DB_SECRET_ARN=${DbSecret}
+            DB_USER=${DbUsername}
+            DB_PASSWORD_PARAM=${DbPasswordParam}
             S3_BUCKET=${PhotoBucket}
             DB_SSL=true
             DB_SSL_CA=/opt/lostfound/rds-ca.pem
@@ -501,8 +499,8 @@ Outputs:
     Value: !Ref PhotoBucket
   DbEndpoint:
     Value: !GetAtt Database.Endpoint.Address
-  DbSecretArn:
-    Value: !Ref DbSecret
+  DbPasswordParam:
+    Value: !Ref DbPasswordParam
   AsgName:
     Value: !Ref AutoScalingGroup
   LogGroupName:

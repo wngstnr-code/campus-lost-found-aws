@@ -22,7 +22,7 @@ flowchart TB
     end
 
     s3[(S3 bucket foto<br/>private, SSE-S3)]
-    sm[Secrets Manager<br/>kredensial DB]
+    sm[SSM Parameter Store<br/>password DB SecureString]
     cw[CloudWatch<br/>Logs dan Alarm]
 
     user -->|HTTP| alb
@@ -47,7 +47,7 @@ Security group dibuat berantai: SG-ALB menerima port 80 dari internet, SG-App me
 | EC2 + Auto Scaling Group | Menjalankan aplikasi di 2 AZ | Instance yang mati diganti otomatis, kapasitas bisa naik saat CPU tinggi |
 | RDS PostgreSQL | Penyimpanan data laporan | Data tidak hilang saat instance EC2 diganti, backup otomatis, terkelola |
 | S3 | Penyimpanan foto | Murah dan tahan lama; diakses lewat presigned URL sehingga bucket tetap private |
-| Secrets Manager | Menyimpan password database | Password dibuat otomatis oleh CloudFormation dan tidak pernah ada di kode |
+| SSM Parameter Store (SecureString) | Menyimpan password database terenkripsi KMS | Password dibuat acak saat deploy dan tidak pernah ada di kode. Secrets Manager tidak tersedia di Learner Lab |
 | CloudWatch | Log aplikasi dan alarm (unhealthy host, 5xx) | Observabilitas saat pengujian kegagalan |
 | CloudFormation | Infrastructure as Code | Deploy dan cleanup bisa diulang dengan satu perintah |
 
@@ -56,7 +56,8 @@ Security group dibuat berantai: SG-ALB menerima port 80 dari internet, SG-App me
 - **EC2 di public subnet, bukan private subnet + NAT Gateway.** NAT Gateway menambah biaya per jam. Risikonya ditekan dengan security group yang hanya menerima trafik dari ALB, tanpa SSH, dan IMDSv2 wajib. Untuk produksi, EC2 sebaiknya dipindah ke private subnet.
 - **EC2 + ALB + RDS, bukan serverless (Lambda + API Gateway + DynamoDB).** Serverless lebih murah untuk trafik kecil, tetapi arsitektur ini memberi kontrol penuh atas runtime, memakai database relasional untuk filter dan pencarian, serta memperlihatkan mekanisme high availability secara eksplisit.
 - **HTTP tanpa HTTPS.** Learner Lab tidak menyediakan domain dan sertifikat ACM. Koneksi ke RDS dan S3 tetap memakai TLS.
-- **RDS Single-AZ secara default.** Multi-AZ bisa diaktifkan lewat parameter `DbMultiAZ=true` dengan biaya dua kali lipat.
+- **RDS Single-AZ.** Learner Lab tidak mendukung Multi-AZ. Di produksi, Multi-AZ dipakai agar database tetap tersedia saat satu AZ gagal.
+- **SSM Parameter Store, bukan Secrets Manager.** Secrets Manager tidak diizinkan di Learner Lab. SecureString tetap terenkripsi KMS dan aksesnya diatur IAM, hanya tanpa rotasi otomatis.
 - **Edit token, bukan sistem login.** Pembuat laporan menerima token acak saat membuat laporan. Server hanya menyimpan hash SHA-256-nya, dan token wajib dikirim untuk mengubah atau menghapus laporan.
 
 ## Struktur repository
@@ -112,7 +113,7 @@ Uji otomatis backend: `cd backend && npm test`.
 4. Tunggu sekitar 15 sampai 20 menit (RDS dan build aplikasi di EC2). Ambil URL dari output `AppUrl`.
 5. Di **EC2 > Target Groups**, pastikan kedua target berstatus `healthy`.
 
-Output stack: `AppUrl`, `AlbDnsName`, `PhotoBucketName`, `DbEndpoint`, `DbSecretArn`, `AsgName`, `LogGroupName`, `TargetGroupArn`.
+Output stack: `AppUrl`, `AlbDnsName`, `PhotoBucketName`, `DbEndpoint`, `DbPasswordParam`, `AsgName`, `LogGroupName`, `TargetGroupArn`.
 
 ## Pengujian
 
@@ -149,8 +150,8 @@ Setelah pengujian dan rekaman demo selesai:
 bash infra/cleanup.sh
 ```
 
-Skrip ini mengosongkan bucket foto, menghapus stack CloudFormation (VPC, ALB, ASG, EC2, RDS, S3, Secret, alarm), lalu menunggu sampai penghapusan selesai. Periksa kembali di Console bahwa tidak ada instance EC2, database RDS, atau load balancer yang tersisa, lalu klik **End Lab**.
+Skrip ini mengosongkan bucket foto, menghapus stack CloudFormation (VPC, ALB, ASG, EC2, RDS, S3, alarm) beserta parameter password di SSM, lalu menunggu sampai penghapusan selesai. Periksa kembali di Console bahwa tidak ada instance EC2, database RDS, atau load balancer yang tersisa, lalu klik **End Lab**.
 
 ## Keamanan kredensial
 
-Repository ini tidak berisi access key, secret key, atau password. Instance EC2 memakai `LabInstanceProfile` untuk mengakses AWS, dan password database dibuat oleh Secrets Manager saat deploy.
+Repository ini tidak berisi access key, secret key, atau password. Instance EC2 memakai `LabInstanceProfile` untuk mengakses AWS, dan password database dibuat acak oleh `deploy.sh` lalu disimpan sebagai SSM SecureString.

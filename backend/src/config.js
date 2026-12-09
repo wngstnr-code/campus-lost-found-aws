@@ -23,7 +23,7 @@ export function loadConfig(env = process.env) {
       host: env.DB_HOST || 'localhost',
       port: int(env.DB_PORT, 5432),
       database: env.DB_NAME || 'lostfound',
-      secretArn: env.DB_SECRET_ARN || '',
+      passwordParam: env.DB_PASSWORD_PARAM || '',
       user: env.DB_USER || undefined,
       password: env.DB_PASSWORD || undefined,
       ssl: dbSsl,

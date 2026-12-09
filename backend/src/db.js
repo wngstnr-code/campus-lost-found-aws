@@ -1,14 +1,13 @@
 import fs from 'node:fs';
 import pg from 'pg';
-import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
+import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 
 export async function resolveCredentials(config) {
-  const { secretArn, user, password } = config.db;
-  if (secretArn) {
-    const sm = new SecretsManagerClient({ region: config.awsRegion });
-    const res = await sm.send(new GetSecretValueCommand({ SecretId: secretArn }));
-    const parsed = JSON.parse(res.SecretString);
-    return { user: parsed.username, password: parsed.password };
+  const { passwordParam, user, password } = config.db;
+  if (passwordParam) {
+    const ssm = new SSMClient({ region: config.awsRegion });
+    const res = await ssm.send(new GetParameterCommand({ Name: passwordParam, WithDecryption: true }));
+    return { user, password: res.Parameter.Value };
   }
   return { user, password };
 }

@@ -1,6 +1,6 @@
 # Campus Lost & Found - Backend
 
-Express 5 API (Node.js 22+, ESM). Contract: `../docs/api-contract.md`.
+Express 5 API (Node.js 22+, ESM).
 
 ## Run locally
 
@@ -11,8 +11,8 @@ DB_HOST=localhost DB_USER=postgres DB_PASSWORD=postgres DB_NAME=lostfound npm st
 curl localhost:3000/api/health
 ```
 
-Config is read from environment variables (see `.env.example`; load with `node --env-file=.env src/server.js`). With `DB_SECRET_ARN` set,
-DB credentials come from AWS Secrets Manager; otherwise `DB_USER`/`DB_PASSWORD`.
+Config is read from environment variables (see `.env.example`; load with `node --env-file=.env src/server.js`). With `DB_PASSWORD_PARAM` set,
+the DB password is read from an SSM Parameter Store SecureString; otherwise `DB_PASSWORD`.
 Leave `S3_BUCKET` empty to disable photo upload (503).
 
 ## Test

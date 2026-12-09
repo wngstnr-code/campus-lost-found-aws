@@ -35,4 +35,5 @@ if [ -n "$BUCKET" ] && aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; the
   echo "WARNING: bucket $BUCKET still exists"
   exit 1
 fi
+aws ssm delete-parameter --name "${DB_PASSWORD_PARAM:-/lostfound/db-password}" 2>/dev/null || true
 echo "Cleanup complete."
