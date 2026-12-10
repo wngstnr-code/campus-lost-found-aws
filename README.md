@@ -6,6 +6,10 @@ Aplikasi web untuk melaporkan barang hilang dan barang temuan di kampus. Penggun
 
 ## Arsitektur (as-built)
 
+![Arsitektur as-built](arsitektur.png)
+
+Versi teks diagram yang sama:
+
 ```mermaid
 flowchart TB
     user([Pengguna / Browser])
