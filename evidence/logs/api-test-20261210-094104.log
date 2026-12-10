@@ -1,0 +1,40 @@
+Log: /home/cloudshell-user/campus-lost-found-aws/docs/evidence/api-test-20261210-094104.log
+Target: http://lostfo-LoadB-AkQPlSGIlPTy-338279326.us-east-1.elb.amazonaws.com
+> GET /api/health => 200 {"status":"ok"}
+[32mPASS[0m health 200 (got 200)
+> GET /api/health/ready => 200 {"status":"ok","db":"ok"}
+[32mPASS[0m ready 200 (got 200)
+> GET /api/instance => 200 {"instanceId":"i-085430c02ad31f5ea","az":"us-east-1a","hostname":"ip-10-0-1-48.ec2.internal"}
+[32mPASS[0m instance 200 (got 200)
+[32mPASS[0m instance has instanceId
+> POST /api/items {"type":"lost","title":"Dompet apitest-1796895664","description":"uji otomatis","location":"Kantin Teknik","contact":"wa 0812000000"} => 201 {"item":{"id":11,"type":"lost","title":"Dompet apitest-1796895664","description":"uji otomatis","location":"Kantin Teknik","contact":"wa 0812000000","status":"open","photoUrl":null,"createdAt":"2026-12-10T09:41:04.414Z","updatedAt":"2026-12-10T09:41:04.414Z"},"editToken":"1d4e36f9181e75eb36c44e35dbd
+[32mPASS[0m create 201 (got 201)
+[32mPASS[0m editToken is 64 chars
+> GET /api/items => 200 {"items":[{"id":11,"type":"lost","title":"Dompet apitest-1796895664","description":"uji otomatis","location":"Kantin Teknik","contact":"wa 0812000000","status":"open","photoUrl":null,"createdAt":"2026-12-10T09:41:04.414Z","updatedAt":"2026-12-10T09:41:04.414Z"},{"id":8,"type":"lost","title":"Jaket d
+[32mPASS[0m list 200 (got 200)
+> GET /api/items?type=lost&status=open&limit=100 => 200 {"items":[{"id":11,"type":"lost","title":"Dompet apitest-1796895664","description":"uji otomatis","location":"Kantin Teknik","contact":"wa 0812000000","status":"open","photoUrl":null,"createdAt":"2026-12-10T09:41:04.414Z","updatedAt":"2026-12-10T09:41:04.414Z"},{"id":6,"type":"lost","title":"Botol m
+[32mPASS[0m list filter 200 (got 200)
+> GET /api/items?q=apitest-1796895664 => 200 {"items":[{"id":11,"type":"lost","title":"Dompet apitest-1796895664","description":"uji otomatis","location":"Kantin Teknik","contact":"wa 0812000000","status":"open","photoUrl":null,"createdAt":"2026-12-10T09:41:04.414Z","updatedAt":"2026-12-10T09:41:04.414Z"}],"total":1}
+[32mPASS[0m search 200 (got 200)
+[32mPASS[0m search finds new item
+> GET /api/items?type=found&q=apitest-1796895664 => 200 {"items":[],"total":0}
+[32mPASS[0m type filter excludes item
+> GET /api/items/11 => 200 {"id":11,"type":"lost","title":"Dompet apitest-1796895664","description":"uji otomatis","location":"Kantin Teknik","contact":"wa 0812000000","status":"open","photoUrl":null,"createdAt":"2026-12-10T09:41:04.414Z","updatedAt":"2026-12-10T09:41:04.414Z"}
+[32mPASS[0m get 200 (got 200)
+[32mPASS[0m get title (got Dompet apitest-1796895664)
+> PUT /api/items/11 {"status":"resolved"} => 200 {"id":11,"type":"lost","title":"Dompet apitest-1796895664","description":"uji otomatis","location":"Kantin Teknik","contact":"wa 0812000000","status":"resolved","photoUrl":null,"createdAt":"2026-12-10T09:41:04.414Z","updatedAt":"2026-12-10T09:41:04.569Z"}
+[32mPASS[0m put with token 200 (got 200)
+[32mPASS[0m status resolved (got resolved)
+> POST /api/uploads/presign {"contentType":"image/png"} => 200 {"url":"https://lostfound-photobucket-6hpma8jdx8oo.s3.us-east-1.amazonaws.com/","fields":{"Content-Type":"image/png","bucket":"lostfound-photobucket-6hpma8jdx8oo","X-Amz-Algorithm":"AWS4-HMAC-SHA256","X-Amz-Credential":"ASIAWOQDE2IDFGZW5OAB/20261210/us-east-1/s3/aws4_request","X-Amz-Date":"20261210T
+[32mPASS[0m presign 200 (got 200)
+> POST (S3 presigned) uploads/7980d2a1-7f19-48f7-b45f-6b4d70e5b3e2.png => 204
+[32mPASS[0m S3 upload 204 (got 204)
+> PUT /api/items/11 {"photoKey":"uploads/7980d2a1-7f19-48f7-b45f-6b4d70e5b3e2.png"} => 200 {"id":11,"type":"lost","title":"Dompet apitest-1796895664","description":"uji otomatis","location":"Kantin Teknik","contact":"wa 0812000000","status":"resolved","photoUrl":"https://lostfound-photobucket-6hpma8jdx8oo.s3.us-east-1.amazonaws.com/uploads/7980d2a1-7f19-48f7-b45f-6b4d70e5b3e2.png?X-Amz-Al
+[32mPASS[0m put photoKey 200 (got 200)
+[32mPASS[0m photoUrl GET 200 (got 200)
+> DELETE /api/items/11 => 204 
+[32mPASS[0m delete 204 (got 204)
+> GET /api/items/11 => 404 {"error":"Item not found"}
+[32mPASS[0m get after delete 404 (got 404)
+----
+Passed: 21  Failed: 0

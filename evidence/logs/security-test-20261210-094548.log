@@ -1,0 +1,59 @@
+Log: /home/cloudshell-user/campus-lost-found-aws/docs/evidence/security-test-20261210-094548.log
+Target: http://lostfo-LoadB-AkQPlSGIlPTy-338279326.us-east-1.elb.amazonaws.com
+> POST /api/items {"type":"lost","title":"Sec test item","description":"x","location":"Gedung A","contact":"sec@example.com"} => 201 {"item":{"id":13,"type":"lost","title":"Sec test item","description":"x","location":"Gedung A","contact":"sec@example.com","status":"open","photoUrl":null,"createdAt":"2026-12-10T09:45:48.528Z","updatedAt":"2026-12-10T09:45:48.528Z"},"editToken":"72a4ca675b3a6dec0667adc56e6d698aab130e936ca1dba90641c
+[32mPASS[0m setup create 201 (got 201)
+== (a) auth
+> PUT /api/items/13 {"title":"hack hack"} => 401 {"error":"Edit token required"}
+[32mPASS[0m PUT without token 401 (got 401)
+> DELETE /api/items/13 => 401 {"error":"Edit token required"}
+[32mPASS[0m DELETE without token 401 (got 401)
+> PUT /api/items/13 {"title":"hack hack"} => 403 {"error":"Invalid edit token"}
+[32mPASS[0m PUT wrong token 403 (got 403)
+> DELETE /api/items/13 => 403 {"error":"Invalid edit token"}
+[32mPASS[0m DELETE wrong token 403 (got 403)
+== (b) validation
+> POST /api/items {"type":"lost","title":"Valid title","location":"Gedung A","contact":"a@b.c","evil":"x"} => 400 {"error":"Validation failed","details":[{"path":"","message":"Unrecognized key: \"evil\""}]}
+[32mPASS[0m unknown field 400 (got 400)
+> POST /api/items {"type":"stolen","title":"Valid title","location":"Gedung A","contact":"a@b.c"} => 400 {"error":"Validation failed","details":[{"path":"type","message":"Invalid option: expected one of \"lost\"|\"found\""}]}
+[32mPASS[0m invalid type value 400 (got 400)
+> POST /api/items {"type":"lost","title":123,"location":"Gedung A","contact":"a@b.c"} => 400 {"error":"Validation failed","details":[{"path":"title","message":"Invalid input: expected string, received number"}]}
+[32mPASS[0m title wrong type 400 (got 400)
+> POST /api/items {"type":"lost","title":"Valid title","location":"Gedung A","contact":"a@b.c","photoKey":"../../etc/passwd"} => 400 {"error":"Validation failed","details":[{"path":"photoKey","message":"Invalid string: must match pattern /^uploads\\/[a-f0-9-]{36}\\.(jpg|png|webp)$/"}]}
+[32mPASS[0m bad photoKey 400 (got 400)
+> GET /api/items/abc => 400 {"error":"Invalid id"}
+[32mPASS[0m non numeric id 400 (got 400)
+== (c) malformed JSON
+> POST /api/items {"type":"lost", => 400 {"error":"Invalid JSON body"}
+[32mPASS[0m broken JSON 400 (got 400)
+== (d) SQL injection
+> GET /api/items => 200 {"items":[],"total":0}
+[32mPASS[0m q injection no 500 (got 200)
+[32mPASS[0m q injection returns no rows (got 0)
+> GET /api/items => 200 {"items":[],"total":0}
+[32mPASS[0m q injection no 500 (got 200)
+[32mPASS[0m q injection returns no rows (got 0)
+> GET /api/items => 200 {"items":[],"total":0}
+[32mPASS[0m q injection no 500 (got 200)
+[32mPASS[0m q injection returns no rows (got 0)
+> GET /api/items => 200 {"items":[{"id":13,"type":"lost","title":"Sec test item","description":"x","location":"Gedung A","contact":"sec@example.com","status":"open","photoUrl":null,"createdAt":"2026-12-10T09:45:48.528Z","updatedAt":"2026-12-10T09:45:48.528Z"},{"id":12,"type":"found","title":"Persistensi 20261210-094152","d
+[32mPASS[0m table intact after injection 200 (got 200)
+== (f) security headers
+[32mPASS[0m X-Content-Type-Options
+[32mPASS[0m X-Frame-Options or CSP
+== (g) no edit_token_hash leakage
+> GET /api/items => 200 {"items":[{"id":13,"type":"lost","title":"Sec test item","description":"x","location":"Gedung A","contact":"sec@example.com","status":"open","photoUrl":null,"createdAt":"2026-12-10T09:45:48.528Z","updatedAt":"2026-12-10T09:45:48.528Z"},{"id":12,"type":"found","title":"Persistensi 20261210-094152","d
+> GET /api/items/13 => 200 {"id":13,"type":"lost","title":"Sec test item","description":"x","location":"Gedung A","contact":"sec@example.com","status":"open","photoUrl":null,"createdAt":"2026-12-10T09:45:48.528Z","updatedAt":"2026-12-10T09:45:48.528Z"}
+[32mPASS[0m no edit_token_hash in responses
+== (h) network exposure
+[32mPASS[0m RDS 5432 not reachable
+[32mPASS[0m bucket listing without signature 403 (got 403)
+[32mPASS[0m object without signature 403 (got 403)
+[32mPASS[0m EC2 port 3000 not reachable directly
+== (i) credential patterns in repo
+[32mPASS[0m no match for AKIA[0-9A-Z]{16}
+[32mPASS[0m no match for aws_secret_access_key
+[32mPASS[0m no match for password\s*=
+== (e) rate limit (last, it blocks writes for a minute)
+[32mPASS[0m 429 received after 31 requests
+----
+Passed: 29  Failed: 0

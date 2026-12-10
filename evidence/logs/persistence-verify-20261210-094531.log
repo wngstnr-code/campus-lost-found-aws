@@ -1,0 +1,11 @@
+Log: /home/cloudshell-user/campus-lost-found-aws/docs/evidence/persistence-verify-20261210-094531.log
+Target: http://lostfo-LoadB-AkQPlSGIlPTy-338279326.us-east-1.elb.amazonaws.com
+> GET /api/items/12 => 200 {"id":12,"type":"found","title":"Persistensi 20261210-094152","description":"penanda persistensi","location":"Perpustakaan","contact":"persist@example.com","status":"open","photoUrl":null,"createdAt":"2026-12-10T09:41:52.724Z","updatedAt":"2026-12-10T09:41:52.724Z"}
+[32mPASS[0m item still exists (got 200)
+[32mPASS[0m title identical (got Persistensi 20261210-094152)
+[32mPASS[0m location identical (got Perpustakaan)
+[32mPASS[0m description identical (got penanda persistensi)
+> GET /api/health/ready => 200 {"status":"ok","db":"ok"}
+[32mPASS[0m ready 200 (got 200)
+----
+Passed: 5  Failed: 0

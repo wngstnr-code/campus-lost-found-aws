@@ -1,0 +1,7 @@
+Log: /home/cloudshell-user/campus-lost-found-aws/docs/evidence/persistence-create-20261210-094152.log
+Target: http://lostfo-LoadB-AkQPlSGIlPTy-338279326.us-east-1.elb.amazonaws.com
+> POST /api/items {"type":"found","title":"Persistensi 20261210-094152","description":"penanda persistensi","location":"Perpustakaan","contact":"persist@example.com"} => 201 {"item":{"id":12,"type":"found","title":"Persistensi 20261210-094152","description":"penanda persistensi","location":"Perpustakaan","contact":"persist@example.com","status":"open","photoUrl":null,"createdAt":"2026-12-10T09:41:52.724Z","updatedAt":"2026-12-10T09:41:52.724Z"},"editToken":"1c4e35c2b821
+[32mPASS[0m create 201 (got 201)
+State saved to /tmp/lostfound-persistence-state (id=12)
+----
+Passed: 1  Failed: 0
