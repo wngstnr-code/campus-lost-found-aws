@@ -2,6 +2,8 @@
 
 Aplikasi web untuk melaporkan barang hilang dan barang temuan di kampus. Pengguna bisa membuat laporan beserta foto, mencari laporan, lalu menandai laporan selesai saat barang sudah kembali. Aplikasi di-deploy di AWS Academy Learner Lab memakai arsitektur tiga lapis yang tahan terhadap kegagalan instance.
 
+**Video demo:** [Demo Video_545092_WangsitNursyahada_CC.mp4](https://drive.google.com/file/d/1llfGsp66Szgf0OmKV1kxl-A47j1AG3nn/view?usp=sharing)
+
 ## Arsitektur (as-built)
 
 ```mermaid
